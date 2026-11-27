@@ -169,6 +169,35 @@ struct MakerPackageTests {
         #expect(catalogue.hubUpdated == "2026-11-16")
     }
 
+    @Test func keepsTheHubsIDAndInstallsForAFirmwareAnotherListNamesWithoutReadingIt() async throws {
+        var earlier = Self.hubEntry()
+        earlier.name = "zp12"
+        earlier.installs = 498
+        earlier.listing = [.hub, .editor]
+        let builder = CatalogueBuilder(
+            fetch: { url in
+                switch url {
+                case EditorListing.defaultURL: return Data(CatalogueTests.editorSample.utf8)
+                default: throw URLError(.fileDoesNotExist)
+                }
+            }, readsTheHub: false)
+        let previous = MergedCatalogue(
+            formatVersion: MergedCatalogue.currentFormat,
+            builtAt: .now,
+            hubUpdated: "2026-11-27",
+            entries: [earlier],
+            problems: [],
+            credit: nil
+        )
+        let catalogue = try await builder.build(after: previous)
+        let kept = try #require(catalogue.entries.first { $0.name == "zp12" })
+        #expect(kept.id == "tuna")
+        #expect(kept.installs == 498)
+        #expect(kept.listing.contains([.hub, .editor]))
+        #expect(!catalogue.entries.contains { $0.id == "fm1-editor-zp12-sampler" })
+        #expect(catalogue.installCounts == 1)
+    }
+
     @Test func refusesOnTheNewerChipOnlyWhatTheHubListsAsKnowingTheOlder() {
         var check = SwitchingCheck(isRead: true)
         check.knowsOnlyFirstChip = ["ZEN-1"]

@@ -24,6 +24,8 @@ public struct MergedCatalogue: Codable, Sendable, Equatable {
 
     /// How many firmwares the list has.
     public var count: Int { entries.count }
+    /// How many of them have an install count, which only The Firmware Hub gives.
+    public var installCounts: Int { entries.count { $0.installs != nil } }
 
     /// Whether an app that knows formats up to ``currentFormat`` can read it.
     public var isReadable: Bool { (formatVersion ?? 1) <= Self.currentFormat }
@@ -109,7 +111,6 @@ public struct CatalogueBuilder: Sendable {
 
         var unread: CatalogueEntry.Listing = []
         var problems: [String] = []
-        if !readsTheHub { unread.insert(.hub) }
         for (isRead, listing, name) in [
             (hub != nil || !readsTheHub, CatalogueEntry.Listing.hub, "The Firmware Hub"),
             (editor != nil, .editor, "fm1-editor.com"),
@@ -119,16 +120,20 @@ public struct CatalogueBuilder: Sendable {
             unread.insert(listing)
             problems.append("\(name) couldn't be read.")
         }
-        guard unread != [.hub, .editor, .resourceHub, .mutantCloud] else { throw Failure.nothingReachable }
+        guard hub != nil || editor != nil || resourceHub != nil || mutantCloud != nil else {
+            throw Failure.nothingReachable
+        }
+        // The hub's firmwares go in first whether it's read or not, so they keep their IDs (and the
+        // stars made with them) and install counts when other lists name them too.
+        unread.remove(.hub)
+        var hubEntries = Self.hubsOwn(previous)
+        if let hub { hubEntries = await fromMakers(hub.entries(relativeTo: hubURL), previous: previous) }
 
         let fresh = Self.merge(
             mutantCloud: mutantCloud?.entries ?? [],
             into: Self.merge(
                 resourceHub: resourceHub?.entries ?? [],
-                into: Self.merge(
-                    hub: await fromMakers(hub?.entries(relativeTo: hubURL) ?? [], previous: previous),
-                    editor: editor?.entries ?? [],
-                    editorURL: editorURL)
+                into: Self.merge(hub: hubEntries, editor: editor?.entries ?? [], editorURL: editorURL)
             )
         )
         let merged = Self.carry(previous, listedOnlyBy: unread, into: fresh)

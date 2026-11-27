@@ -116,6 +116,11 @@ func run() async throws {
     if let previous, catalogue.count * 5 < previous.count * 4 {
         throw Stop(code: 3, message: "Only \(catalogue.count) firmwares, down from \(previous.count).")
     }
+    // Without the hub's details, the app loses its firmwares' IDs, the stars made with them and
+    // their install counts.
+    if catalogue.installCounts == 0 {
+        throw Stop(code: 3, message: "No firmware has The Firmware Hub's install count. Run it reading the hub.")
+    }
 
     let encoder = JSONEncoder()
     encoder.dateEncodingStrategy = .iso8601

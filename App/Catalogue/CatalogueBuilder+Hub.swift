@@ -32,4 +32,14 @@ extension CatalogueBuilder {
             return resolved
         }
     }
+
+    /// The hub's firmwares in the list published before, as if read from the hub again, for a
+    /// refresh that doesn't read it.
+    static func hubsOwn(_ previous: [CatalogueEntry]) -> [CatalogueEntry] {
+        previous.filter { $0.listing.contains(.hub) }.map { earlier in
+            var entry = earlier
+            entry.listing = .hub
+            return entry
+        }
+    }
 }
