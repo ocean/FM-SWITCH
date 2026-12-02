@@ -144,7 +144,7 @@ public struct CatalogueBuilder: Sendable {
             formatVersion: MergedCatalogue.currentFormat,
             builtAt: .now,
             hubUpdated: hub?.updated,
-            entries: KindWords.filled(described),
+            entries: Self.keepingFormerIDs(of: previous, in: KindWords.filled(described)),
             problems: problems,
             credit: ListCredit.plain
         )
@@ -231,13 +231,18 @@ public struct CatalogueBuilder: Sendable {
     /// Hub entries, enriched with what fm1-editor.com adds, then the editor's extra firmwares.
     static func merge(hub: [CatalogueEntry], editor: [EditorListing.Entry], editorURL: URL) -> [CatalogueEntry] {
         var entries = hub
+        // A repository several of the editor's firmwares link to (OPX and OPX Solo) doesn't say
+        // which is which.
+        let repoCounts = editor.flatMap { Set(repos(in: $0.links)) }.reduce(into: [:]) { $0[$1, default: 0] += 1 }
+        let sharedRepos = Set(repoCounts.filter { $0.value > 1 }.keys)
         for listed in editor {
             var components = URLComponents(url: editorURL, resolvingAgainstBaseURL: true)
             components?.fragment = listed.anchor
             let pageLink = CatalogueLink(label: "fm1-editor.com listing", url: components?.url ?? editorURL)
-            if let index = entries.firstIndex(where: { matches($0, listed) }) {
+            if let index = entries.firstIndex(where: { matches($0, listed, ignoringRepos: sharedRepos) }) {
                 var entry = entries[index]
                 entry.listing.insert(.editor)
+                entry.addFormerID("fm1-editor-\(listed.anchor)")
                 if entry.what == nil { entry.what = listed.blurb }
                 if entry.author == nil { entry.author = listed.author }
                 if entry.stars == nil { entry.stars = listed.stars }
@@ -269,8 +274,15 @@ public struct CatalogueBuilder: Sendable {
         return entries
     }
 
-    /// A name as an ID: lowercase letters and numbers, joined by hyphens.
+    /// A name as an ID: lowercase letters and numbers without accents, joined by hyphens, and
+    /// without a version at the end, so "Compás 1.3" is "compas" and keeps it in the next release.
     static func slug(_ name: String) -> String {
+        let unversioned = name.replacing(#/\s+[vV]?\d+(\.\d+)+$|\s+[vV]\d+$/#, with: "")
+        return legacySlug(unversioned.folding(options: .diacriticInsensitive, locale: Locale(identifier: "en")))
+    }
+
+    /// A name as an ID as lists built before 2 December 2026 made it: "comp-s-1-3" for "Compás 1.3".
+    static func legacySlug(_ name: String) -> String {
         name.lowercased()
             .split(whereSeparator: { !($0.isLetter || $0.isNumber) || !$0.isASCII })
             .joined(separator: "-")
@@ -284,78 +296,6 @@ public struct CatalogueBuilder: Sendable {
         if listed.anchor == "stock" { return true }
         let isOpen = [listed.anchor, listed.name].contains { $0.localizedCaseInsensitiveContains("open") }
         return !isOpen && listed.links.contains { $0.url.host()?.contains("m-vave.com") == true }
-    }
-
-    /// The same firmware: a shared GitHub repository, or the same name once punctuation is ignored.
-    static func matches(_ entry: CatalogueEntry, _ listed: EditorListing.Entry) -> Bool {
-        sharesRepo(entry, listed.links) || normalisedName(entry.name) == normalisedName(listed.name)
-    }
-
-    /// The same firmware as one in another list: a shared GitHub repository (other than
-    /// `ignoringRepos`), the same name once punctuation is ignored, or a shared project site when
-    /// the names start the same way.
-    ///
-    /// A name matches any of its " / " alternatives, as "FANTASMA / Pelucco" does Fantasma. A site
-    /// matches a page under it, as baudgirl.com does baudgirl.com/work/FM-1+VA. A site alone isn't
-    /// enough, as one can host several firmwares: designburgapps.com has OberVave and FM-1 Doom.
-    static func matches(
-        _ entry: CatalogueEntry, links: [CatalogueLink], name: String, ignoringRepos: Set<String> = []
-    ) -> Bool {
-        let theirRepos = Set(repos(in: links)).subtracting(ignoringRepos)
-        if !theirRepos.isDisjoint(with: repos(of: entry)) { return true }
-        let names = name.components(separatedBy: " / ")
-        if names.map(normalisedName).contains(normalisedName(entry.name)) { return true }
-        guard names.contains(where: { firstWord($0) == firstWord(entry.name) }) else { return false }
-        let ours = entry.links.filter(isProjectSite).map(\.comparable)
-        let theirs = links.filter(isProjectSite).map(\.comparable)
-        return ours.contains { site in theirs.contains { isSameSite(site, $0) } }
-    }
-
-    /// A name's first word, in lowercase letters and numbers, e.g. "baud" for "Baud Girl (FM-1+VA)".
-    private static func firstWord(_ name: String) -> String {
-        normalisedName(name.split(separator: " ").first.map(String.init) ?? "")
-    }
-
-    /// The same address, or one a page under the other.
-    ///
-    /// Not across a GitHub Pages host, which one person's projects share.
-    private static func isSameSite(_ first: String, _ second: String) -> Bool {
-        if first == second { return true }
-        let (shorter, longer) = first.count < second.count ? (first, second) : (second, first)
-        return !shorter.hasSuffix("github.io") && longer.hasPrefix(shorter + "/")
-    }
-
-    private static func sharesRepo(_ entry: CatalogueEntry, _ links: [CatalogueLink]) -> Bool {
-        !Set(repos(in: links)).isDisjoint(with: repos(of: entry))
-    }
-
-    /// The GitHub repositories an entry links to, or names, as "owner/name" in lowercase.
-    private static func repos(of entry: CatalogueEntry) -> Set<String> {
-        var links = entry.links
-        if let repo = entry.repo, let url = URL(string: "https://github.com/\(repo)") {
-            links.append(CatalogueLink(label: "", url: url))
-        }
-        return Set(repos(in: links))
-    }
-
-    /// The GitHub repositories links point at, including through GitHub Pages, as "owner/name".
-    static func repos(in links: [CatalogueLink]) -> [String] {
-        PackageDiscovery.gitHubRepos(in: links).map { "\($0.owner)/\($0.name)".lowercased() }
-    }
-
-    /// A link that identifies one project: not GitHub (matched by repository instead), nor a
-    /// community or video site that hosts many.
-    private static func isProjectSite(_ link: CatalogueLink) -> Bool {
-        guard let host = link.url.host()?.lowercased() else { return false }
-        let shared = [
-            "github.com", "reddit.com", "youtube.com", "youtu.be", "discord.gg", "discord.com", "instagram.com",
-            "fm1-editor.com", "thefirmwarehub.com",
-        ]
-        return !shared.contains { host == $0 || host.hasSuffix(".\($0)") }
-    }
-
-    static func normalisedName(_ name: String) -> String {
-        name.lowercased().filter { $0.isLetter || $0.isNumber }
     }
 
     static func apply(_ found: DiscoveredPackage, to entry: CatalogueEntry) -> CatalogueEntry {

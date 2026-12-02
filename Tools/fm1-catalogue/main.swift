@@ -95,9 +95,21 @@ func readPrevious(_ url: URL?) throws -> MergedCatalogue? {
     }
 }
 
+/// The IDs firmwares had before lists kept them, an old ID for each current one, from
+/// former-ids.json beside this file.
+func readFormerIDs() throws -> [String: String] {
+    let url = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "former-ids.json")
+    do {
+        return try JSONDecoder().decode([String: String].self, from: Data(contentsOf: url))
+    } catch {
+        throw Stop(code: 1, message: "Couldn't read \(url.path()): \(error.localizedDescription)")
+    }
+}
+
 func run() async throws {
     let options = try Options(Array(CommandLine.arguments.dropFirst()))
-    let previous = try readPrevious(options.previous)
+    var previous = try readPrevious(options.previous)
+    previous?.addFormerIDs(try readFormerIDs())
     let start = ContinuousClock.now
 
     let catalogue: MergedCatalogue

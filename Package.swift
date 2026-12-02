@@ -21,7 +21,10 @@ let package = Package(
     dependencies: [fm1Kit],
     targets: [
         .target(name: "FM1Catalogue", dependencies: ["FM1Kit"], path: "App/Catalogue"),
-        .executableTarget(name: "fm1-catalogue", dependencies: ["FM1Catalogue"], path: "Tools/fm1-catalogue"),
+        .executableTarget(
+            name: "fm1-catalogue", dependencies: ["FM1Catalogue"], path: "Tools/fm1-catalogue",
+            // Read from beside main.swift at run time, as the tool runs from its source.
+            exclude: ["former-ids.json"]),
     ],
     swiftLanguageModes: [.v6]
 )

@@ -54,8 +54,10 @@ struct EditorListing: Sendable {
             .map { String($0.dropFirst("Latest ".count)) }
 
         var links: [CatalogueLink] = []
-        let linkList = HTML.elements("ul", in: article.inner).first { list in
-            (list.attributes["class"] ?? "").contains("firmware-links")
+        // A list until late November 2026, then a box holding the main link and a menu of the rest.
+        let boxes = HTML.elements("ul", in: article.inner) + HTML.elements("div", in: article.inner)
+        let linkList = boxes.first { element in
+            (element.attributes["class"] ?? "").split(separator: " ").contains("firmware-links")
         }
         for anchorElement in HTML.elements("a", in: linkList?.inner ?? "") {
             guard let href = anchorElement.attributes["href"],
