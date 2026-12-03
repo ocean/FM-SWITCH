@@ -40,9 +40,14 @@ extension CatalogueBuilder {
             let isSame = { (entry: CatalogueEntry) in
                 matches(entry, links: firmware.links, name: firmware.name, ignoringRepos: sharedRepos)
             }
+            let listName = firmware.listID ?? firmware.name
+            let ownID = "\(idPrefix)-\(slug(listName))"
+            let legacyID = "\(idPrefix)-\(legacySlug(listName))"
             if let index = entries.firstIndex(where: isSame) {
                 var entry = entries[index]
                 entry.listing.insert(listing)
+                entry.addFormerID(ownID)
+                entry.addFormerID(legacyID)
                 if entry.author == nil { entry.author = firmware.author }
                 if entry.licence == nil { entry.licence = firmware.licence }
                 for kind in firmware.kinds where !entry.kinds.contains(kind) {
@@ -54,19 +59,19 @@ extension CatalogueBuilder {
                 }
                 entries[index] = entry
             } else {
-                let id = "\(idPrefix)-\(slug(firmware.listID ?? firmware.name))"
                 // Each entry needs its own ID: two the same would show as a blank row.
-                guard !entries.contains(where: { $0.id == id }) else { continue }
-                entries.append(
-                    CatalogueEntry(
-                        id: id,
-                        name: firmware.name,
-                        author: firmware.author,
-                        kinds: firmware.kinds,
-                        links: firmware.links + [page],
-                        listing: listing,
-                        licence: firmware.licence
-                    ))
+                guard !entries.contains(where: { $0.id == ownID }) else { continue }
+                var entry = CatalogueEntry(
+                    id: ownID,
+                    name: firmware.name,
+                    author: firmware.author,
+                    kinds: firmware.kinds,
+                    links: firmware.links + [page],
+                    listing: listing,
+                    licence: firmware.licence
+                )
+                entry.addFormerID(legacyID)
+                entries.append(entry)
             }
         }
         return entries
