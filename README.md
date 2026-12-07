@@ -4,7 +4,8 @@ An app for iPhone, iPad and Mac for swapping M-VAVE FM-1 firmwares over USB. Fir
 from The Firmware Hub's catalogue merged with fm1-editor.com's list, and are saved on the device
 for offline flashing. M-VAVE's official V15 comes with the app (from M-VAVE's open-source
 [fm1_open](https://github.com/m-vave/fm1_open), Apache-2.0), so it's always there to go back to.
-See `PLAN.md` for the research and the phased plan.
+See `PLAN.md` for the research and the phased plan, and [ROADMAP.md](ROADMAP.md) for what's
+being built now and what might come next.
 
 ## Layout
 
