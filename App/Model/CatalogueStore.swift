@@ -212,10 +212,13 @@ final class CatalogueStore {
         catalogue = Self.forTheFM1(Self.correctingTestFlags(of: cached))
     }
 
-    /// The list without builds for other devices, which lists built before 17 November 2026 have.
+    /// The list without builds for other devices, which lists built before 17 November 2026 have,
+    /// or firmwares whose package is for another device.
     static func forTheFM1(_ catalogue: MergedCatalogue) -> MergedCatalogue {
         var catalogue = catalogue
-        catalogue.entries = catalogue.entries.map { $0.onlyForTheFM1() }
+        catalogue.entries = catalogue.entries
+            .filter { $0.packageFacts?.isForAnotherDevice != true }
+            .map { $0.onlyForTheFM1() }
         return catalogue
     }
 

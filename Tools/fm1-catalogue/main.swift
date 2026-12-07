@@ -115,7 +115,11 @@ func run() async throws {
     let catalogue: MergedCatalogue
     do {
         catalogue = try await CatalogueBuilder(
-            fetch: fetch, describesFromGitHub: true, readsTheHub: options.readsTheHub, pagesFiles: pagesFiles
+            fetch: fetch,
+            describesFromGitHub: true,
+            readsTheHub: options.readsTheHub,
+            pagesFiles: pagesFiles,
+            readsPackages: true
         )
         .build(after: previous)
     } catch {

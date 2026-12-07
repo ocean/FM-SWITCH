@@ -108,6 +108,8 @@ struct CatalogueEntry: Codable, Sendable, Identifiable, Hashable {
     /// The other IDs it has had, or would have from one list alone, so what the app keeps under
     /// one of them (stars, saved firmwares' pages) can follow it; nil when there are none.
     var formerIDs: [String]?
+    /// What its package says about itself, once fm1-catalogue has read it.
+    var packageFacts: PackageFacts?
 
     /// Whether the package offered was built from the project's source by GitHub Actions, as a
     /// signed record says, and not on someone's own computer.
