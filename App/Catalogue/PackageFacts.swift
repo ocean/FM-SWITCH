@@ -27,15 +27,18 @@ struct PackageFacts: Codable, Sendable, Hashable {
     /// FM1Kit refuses another device's package, but says what it names, as in "SMK-37 Elite_900"
     /// or "Pocket AMP_194".
     init(reading data: Data, from url: URL) throws {
-        let product: String
+        self.init(sha256: FwscPackage.sha256Hex(data), url: url, product: try Self.product(of: data))
+    }
+
+    /// The identity a package names, even one FM1Kit refuses as another device's.
+    private static func product(of data: Data) throws -> String {
         do {
-            product = try FwscPackage(data: data).product
-        } catch FwscPackage.Failure.unreadableProduct(let named) where Self.model(of: named) != nil {
-            product = named
+            return try FwscPackage(data: data).product
+        } catch FwscPackage.Failure.unreadableProduct(let named) where model(of: named) != nil {
+            return named
         } catch FwscPackage.Failure.unexpectedModel(let named) {
-            product = named
+            return named
         }
-        self.init(sha256: FwscPackage.sha256Hex(data), url: url, product: product)
     }
 
     /// Whether these facts are for the entry's package: the same checksum when the list gives
