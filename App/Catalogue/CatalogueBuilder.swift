@@ -56,6 +56,8 @@ public struct CatalogueBuilder: Sendable {
     let readsTheHub: Bool
     /// Reads the `.fwsc` files on a Pages site built by a workflow.
     let pagesFiles: PagesFiles?
+    /// Whether to download and read each package not read before, to leave out other devices'.
+    let readsPackages: Bool
 
     /// - Parameters:
     ///   - fetch: Downloads an address, throwing for anything but success.
@@ -67,16 +69,21 @@ public struct CatalogueBuilder: Sendable {
     ///     building the list itself keeps the hub's firmwares from the list it had.
     ///   - pagesFiles: Reads the `.fwsc` files on a project's GitHub Pages site, to find a package
     ///     published only there. It downloads a lot, so it's for fm1-catalogue.
+    ///   - readsPackages: Download each package the previous list hadn't read, to learn what it's
+    ///     built for and leave out other devices' firmwares. The first build reads them all, about
+    ///     500 MB, so it's for fm1-catalogue.
     public init(
         fetch: @escaping @Sendable (URL) async throws -> Data,
         describesFromGitHub: Bool = false,
         readsTheHub: Bool = true,
-        pagesFiles: PagesFiles? = nil
+        pagesFiles: PagesFiles? = nil,
+        readsPackages: Bool = false
     ) {
         self.fetch = fetch
         self.describesFromGitHub = describesFromGitHub
         self.readsTheHub = readsTheHub
         self.pagesFiles = pagesFiles
+        self.readsPackages = readsPackages
     }
 
     /// Fetches the lists and merges them, falling back on `previous` for packages that can't be
@@ -139,7 +146,8 @@ public struct CatalogueBuilder: Sendable {
         let merged = Self.carry(previous, listedOnlyBy: unread, into: fresh)
         let previousByID = Dictionary(previous.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let resolved = await discoverPackages(for: merged, previous: previousByID)
-        let described = describesFromGitHub ? await describe(resolved, previous: previousByID) : resolved
+        var described = describesFromGitHub ? await describe(resolved, previous: previousByID) : resolved
+        if readsPackages { described = await readingPackages(described, previous: previousByID) }
         return MergedCatalogue(
             formatVersion: MergedCatalogue.currentFormat,
             builtAt: .now,
