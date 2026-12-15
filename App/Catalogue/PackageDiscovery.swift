@@ -48,7 +48,7 @@ struct PackageDiscovery: Sendable {
             }
         }
         let words = Self.identifyingWords(name: name, links: links)
-        var pages = links.map(\.url).filter { $0.host() != "github.com" && $0.pathExtension.lowercased() != "zip" }
+        var pages = Self.projectPages(in: links)
         var visited: Set<String> = []
         while let page = pages.first, visited.count < 6 {
             pages.removeFirst()
