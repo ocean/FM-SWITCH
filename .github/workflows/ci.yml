@@ -17,6 +17,8 @@ jobs:
     name: ${{ matrix.name }}
     # Xcode 27, as the app is built with. The image is a preview, so runs may queue a while.
     runs-on: xcode-27
+    # A hung test run otherwise runs until GitHub's 6-hour limit. The tests take about 45 minutes.
+    timeout-minutes: 60
     permissions:
       contents: read # To check out the code.
     strategy:
