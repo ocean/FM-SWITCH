@@ -3,13 +3,15 @@
     import StoreKit
     import StoreKitTest
     import Testing
-    import UIKit
 
     @testable import FMSwitch
 
     /// Tips from FMSwitch.storekit, bought without the App Store's sheet.
+    ///
+    /// The time limit fails a purchase that's waiting on a prompt nobody will answer, rather than
+    /// leaving CI to run until GitHub stops it hours later.
     @MainActor
-    @Suite(.serialized)
+    @Suite(.serialized, .timeLimit(.minutes(1)))
     struct TipJarTests {
         private let session: SKTestSession
 
@@ -17,14 +19,13 @@
             session = try SKTestSession(configurationFileNamed: "FMSwitch")
             session.disableDialogs = true
             session.clearTransactions()
-            // A simulated error outlasts the test that set it.
-            try await session.setSimulatedError(nil, forAPI: .purchase)
         }
 
-        /// Buys in the test app's window, as the app's purchase action does.
+        /// Buys through the test session rather than `Product.purchase`, which on a simulator
+        /// that's never been signed in to an Apple Account, as CI's never are, asks to sign in and
+        /// waits for an answer that never comes.
         private func purchase(_ product: Product) async throws -> Product.PurchaseResult {
-            let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
-            return try await product.purchase(confirmIn: scene)
+            .success(.verified(try await session.buyProduct(identifier: product.id)))
         }
 
         @Test func listsTheThreeTipsSmallestFirst() async {
@@ -52,8 +53,7 @@
             let tipJar = TipJar()
             await tipJar.load()
             let tip = try #require(tipJar.tips.first)
-            try await session.setSimulatedError(.generic(.unknown), forAPI: .purchase)
-            await tipJar.buy(tip, with: purchase)
+            await tipJar.buy(tip) { _ in throw StoreKitError.unknown }
             #expect(tipJar.status == .failed)
         }
     }
