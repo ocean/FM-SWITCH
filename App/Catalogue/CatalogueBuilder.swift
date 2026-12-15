@@ -182,7 +182,12 @@ public struct CatalogueBuilder: Sendable {
                         entry.packageOrigin = .projectPage
                         return (index, entry)
                     }
-                    return (index, Self.fallBack(entry, to: previousByID[entry.id]))
+                    let kept = Self.fallBack(entry, to: previousByID[entry.id])
+                    guard kept.packageURL == nil, let installer = await discovery.installerLink(links: entry.links)
+                    else { return (index, kept) }
+                    var linked = kept
+                    linked.links.append(installer)
+                    return (index, linked)
                 }
             }
             var entries = merged
@@ -323,10 +328,14 @@ public struct CatalogueBuilder: Sendable {
     }
 
     /// Keeps the package found on an earlier refresh when discovery fails this time.
+    ///
+    /// A package linked from a project page isn't kept: its page can stop linking it, or an
+    /// earlier list could have taken it from a page naming another firmware's files.
     static func fallBack(_ entry: CatalogueEntry, to previous: CatalogueEntry?) -> CatalogueEntry {
         // A firmware that isn't M-VAVE's official one never keeps their package, as an earlier list
         // could give it to their open firmware.
-        guard let previous, previous.packageURL != nil, entry.isOfficial || previous.packageOrigin != .mvave
+        guard let previous, previous.packageURL != nil, previous.packageOrigin != .projectPage,
+            entry.isOfficial || previous.packageOrigin != .mvave
         else {
             return entry
         }
